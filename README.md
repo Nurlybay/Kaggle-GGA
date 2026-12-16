@@ -62,6 +62,45 @@ It is served with `kaggle_evaluation.gga.gga_inference_server.GGAInferenceServer
 2. Run it interactively to watch a local game, or use **Save & Run All** to produce a submission.
 3. Submit the saved version from the competition page.
 
+## Learning exercises and latency measurements
+
+Besides the notebooks, this repo holds small exercises written while studying how the coach-actor notebook's backend works. They run locally with plain Python and need no GPU.
+
+| File | What it practices |
+|---|---|
+| `ops.py` | Parsing `click x y; press k` text into operations; tolerating malformed input |
+| `img.py` | JPEG + base64 size and encode time at different resolutions and qualities |
+| `server.py` | A toy HTTP "coach" with random latency (one slow reply in ten) |
+| `bench.py` | A benchmark client: mean, median, p95, max and failed count |
+| `play.py` | `BackgroundCoach`: one worker thread and a `Future` polled each turn |
+| `manager.py` | `Backend`: an error counter with a bounded number of relaunches |
+| `game.py` | Detecting a new game from a decreasing elapsed clock |
+| `delta.py` | A frame-change metric with numpy |
+| `latency_bench_cell.py` | The Kaggle cell that measures the real actor and coach latency |
+
+### Measured on Kaggle (Qwen3.8-Flash-Next on SGLang)
+
+The actor reply is capped at `ACT_MAX_TOKENS=56`. The benchmark sends a fresh noise screenshot on every call, so the prefix cache does not help.
+
+| Scenario | n | p50 | p95 | max | failed |
+|---|---|---|---|---|---|
+| Actor alone | 50 | 0.20 s | 0.20 s | 0.21 s | 0 |
+| Actor while the thinking coach runs | 50 | 0.22 s | 0.22 s | 1.12 s | 0 |
+
+- The notebook assumes `ACT_SECONDS=0.25`; the measured 0.20 s agrees with it.
+- A background coach barely moves the median, but it adds rare spikes (about 5x) when a coach call starts.
+- A thinking coach call took about 7.5 s on average (2 calls in the sample, so the tail is only a rough estimate).
+- The model server was ready only about 44 minutes after notebook start in the test run, long after the 13 minute `SERVE_AT_S`. A competition rerun therefore begins on the scripted `no-model` fallback until the model is up.
+- The README table above shows 0.374 / 0.388 for the original notebook. A resubmission with added timing code scored 0.365. The added code does not change behavior, so this is most likely run-to-run noise, but only one measurement exists for each version.
+
+### Lessons
+
+- Report p50, p95 and max, and count failed calls instead of dropping them (survivorship bias).
+- Do one warm-up call before measuring.
+- Initialize per-game state before `_new_game()` runs, and reset it at the end of that method.
+- A bare `except Exception` hides typos such as `NameError`; log what it catches.
+- One score from a stochastic agent says little without an estimate of its run-to-run spread.
+
 ## Credits
 
 The coach–actor notebook builds on public work by:
