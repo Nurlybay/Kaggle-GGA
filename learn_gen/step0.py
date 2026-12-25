@@ -1,7 +1,7 @@
 
 from transformers import AutoTokenizer
 tokenizer = AutoTokenizer.from_pretrained("gpt2")
-text = "Hello, my name is Nurik"
+text = "Привет, меня зовут Нурик"
 enc = tokenizer.encode(text)
 print(enc)
 s = ''
